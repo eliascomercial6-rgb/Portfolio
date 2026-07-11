@@ -1,0 +1,15 @@
+# _redirects
+# Netlify só aplica uma regra quando NÃO existe um arquivo real
+# naquele caminho — por isso /admin/*, /css/*, /js/* continuam
+# sendo servidos normalmente sem precisar de regra explícita.
+#
+# Qualquer caminho de 1 segmento sem arquivo correspondente
+# (ex: /joao-silva) cai no site público, que lê o slug via
+# location.pathname.
+
+/:slug   /public/index.html   200
+
+# Raiz do domínio: sem Landing Page ainda (Fase 3). Por enquanto
+# aponta para o mesmo index; ele mostra estado vazio se não houver
+# slug — troque isso quando a Landing existir.
+/        /public/index.html   200

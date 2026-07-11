@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — Painel do Fotógrafo</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+
+<div class="admin-shell">
+  <aside class="sidebar" id="admin-sidebar"></aside>
+
+  <main class="content">
+    <p class="content__eyebrow" id="photographer-name">—</p>
+    <h1 class="content__title">Dashboard</h1>
+
+    <div class="stat-grid">
+      <div class="stat-card">
+        <p class="stat-card__label">Total de fotos</p>
+        <p class="stat-card__value" id="stat-photos">—</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-card__label">Categorias</p>
+        <p class="stat-card__value" id="stat-categories">—</p>
+      </div>
+      <div class="stat-card">
+        <p class="stat-card__label">Espaço utilizado</p>
+        <p class="stat-card__value" id="stat-storage">—</p>
+        <div class="stat-card__bar-track">
+          <div class="stat-card__bar-fill" id="stat-storage-bar" style="width: 0%"></div>
+        </div>
+        <p class="stat-card__hint" id="stat-storage-hint"></p>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <h2 class="content__title" style="font-size:18px;margin:0;">Últimos uploads</h2>
+    </div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th></th>
+          <th>Título</th>
+          <th>Categoria</th>
+          <th>Enviada em</th>
+        </tr>
+      </thead>
+      <tbody id="recent-photos-body">
+        <tr><td colspan="4" class="data-table__empty">Carregando...</td></tr>
+      </tbody>
+    </table>
+  </main>
+</div>
+
+<script type="module">
+  import { initAdminShell } from '/js/admin-nav.js';
+  import { getProfile } from '/js/photographers.js';
+  import { listCategories } from '/js/categories.js';
+  import { listActive, countActive, sumStorageBytes } from '/js/photos.js';
+
+  const session = await initAdminShell('dashboard');
+  if (!session) throw new Error('redirecionando para login');
+
+  const photographerId = session.user.id;
+  // Limite fixo de 1 GB por fotógrafo (Fase 1, sem planos pagos ainda).
+  // O uso vem de sumStorageBytes(), que soma file_size_bytes gravado no
+  // banco no momento de cada upload — ou seja, já reflete o tamanho
+  // real enviado ao Storage do Supabase, mesmo sem consultar a API
+  // de Storage diretamente.
+  const STORAGE_LIMIT_GB = 1;
+
+  const { data: profile } = await getProfile(photographerId);
+  document.getElementById('photographer-name').textContent = profile?.name || 'Fotógrafo';
+
+  const { count: photoCount } = await countActive(photographerId);
+  document.getElementById('stat-photos').textContent = photoCount ?? 0;
+
+  const { data: categories } = await listCategories(photographerId);
+  document.getElementById('stat-categories').textContent = categories?.length ?? 0;
+
+  const { total: bytesUsed } = await sumStorageBytes(photographerId);
+  const gbUsed = bytesUsed / (1024 ** 3);
+  const percentUsed = (gbUsed / STORAGE_LIMIT_GB) * 100;
+
+  document.getElementById('stat-storage').textContent =
+    `${gbUsed.toFixed(2)} GB de ${STORAGE_LIMIT_GB} GB`;
+
+  const barEl = document.getElementById('stat-storage-bar');
+  const hintEl = document.getElementById('stat-storage-hint');
+  barEl.style.width = `${Math.min(100, percentUsed)}%`;
+  barEl.classList.remove('is-warning', 'is-danger');
+
+  if (percentUsed >= 95) {
+    barEl.classList.add('is-danger');
+    hintEl.textContent = 'Limite quase atingido. Exclua fotos ou libere espaço na lixeira.';
+    hintEl.className = 'stat-card__hint is-danger';
+  } else if (percentUsed >= 80) {
+    barEl.classList.add('is-warning');
+    hintEl.textContent = 'Você está perto do limite de armazenamento.';
+    hintEl.className = 'stat-card__hint is-warning';
+  } else {
+    hintEl.textContent = '';
+    hintEl.className = 'stat-card__hint';
+  }
+
+  const { data: recent } = await listActive(photographerId);
+  const tbody = document.getElementById('recent-photos-body');
+  const latest = (recent || []).slice(0, 5);
+
+  if (latest.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="data-table__empty">Nenhuma foto enviada ainda.</td></tr>';
+  } else {
+    tbody.innerHTML = latest.map(photo => `
+      <tr>
+        <td><img class="data-table__thumb" src="${photo.thumbnail_url}" alt="${photo.title || ''}"></td>
+        <td>${photo.title || '(sem título)'}</td>
+        <td>${photo.categories?.name || '—'}</td>
+        <td>${new Date(photo.created_at).toLocaleDateString('pt-BR')}</td>
+      </tr>
+    `).join('');
+  }
+</script>
+
+</body>
+</html>

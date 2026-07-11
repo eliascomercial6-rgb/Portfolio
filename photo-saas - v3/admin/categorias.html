@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Categorias — Painel do Fotógrafo</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+
+<div class="admin-shell">
+  <aside class="sidebar" id="admin-sidebar"></aside>
+
+  <main class="content">
+    <p class="content__eyebrow">Organização</p>
+    <h1 class="content__title">Categorias</h1>
+
+    <div class="toolbar">
+      <span></span>
+      <button class="btn btn-primary" id="new-category-btn" type="button">Nova categoria</button>
+    </div>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nome</th>
+          <th>Slug</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="categories-body">
+        <tr><td colspan="3" class="data-table__empty">Carregando...</td></tr>
+      </tbody>
+    </table>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="modal-backdrop" hidden>
+  <div class="modal">
+    <h2 class="modal__title" id="modal-title">Nova categoria</h2>
+    <form id="category-form">
+      <input type="hidden" id="category-id">
+      <div class="field">
+        <label for="category-name">Nome</label>
+        <input type="text" id="category-name" required placeholder="Ex: Casamentos">
+      </div>
+      <div class="modal__actions">
+        <button type="button" class="btn btn-ghost" id="cancel-btn">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="save-btn">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script type="module">
+  import { initAdminShell, showToast, confirmDialog } from '/js/admin-nav.js';
+  import { listCategories, createCategory, updateCategory, deleteCategory } from '/js/categories.js';
+
+  const session = await initAdminShell('categorias');
+  if (!session) throw new Error('redirecionando para login');
+  const photographerId = session.user.id;
+
+  const tbody = document.getElementById('categories-body');
+  const backdrop = document.getElementById('modal-backdrop');
+  const form = document.getElementById('category-form');
+  const modalTitle = document.getElementById('modal-title');
+  const idInput = document.getElementById('category-id');
+  const nameInput = document.getElementById('category-name');
+
+  async function refresh() {
+    const { data, error } = await listCategories(photographerId);
+    if (error) { showToast('Erro ao carregar categorias.', true); return; }
+
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="3" class="data-table__empty">Nenhuma categoria ainda.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.map(cat => `
+      <tr data-id="${cat.id}" data-name="${escapeAttr(cat.name)}">
+        <td>${cat.name}</td>
+        <td>${cat.slug}</td>
+        <td>
+          <button class="btn btn-ghost btn-small" data-action="edit">Editar</button>
+          <button class="btn btn-danger btn-small" data-action="delete">Excluir</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function openModal(id = '', name = '') {
+    modalTitle.textContent = id ? 'Editar categoria' : 'Nova categoria';
+    idInput.value = id;
+    nameInput.value = name;
+    backdrop.hidden = false;
+    nameInput.focus();
+  }
+
+  function closeModal() { backdrop.hidden = true; form.reset(); }
+
+  document.getElementById('new-category-btn').addEventListener('click', () => openModal());
+  document.getElementById('cancel-btn').addEventListener('click', closeModal);
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+
+  tbody.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const row = btn.closest('tr');
+    const id = row.dataset.id;
+
+    if (btn.dataset.action === 'edit') {
+      openModal(id, row.dataset.name);
+    }
+
+    if (btn.dataset.action === 'delete') {
+      const ok = await confirmDialog(
+        'Fotos vinculadas a esta categoria ficarão sem categoria. Esta ação não pode ser desfeita.',
+        { title: 'Excluir categoria', confirmLabel: 'Excluir categoria' }
+      );
+      if (!ok) return;
+
+      row.classList.add('is-removing');
+      await new Promise(r => setTimeout(r, 180));
+
+      const { error } = await deleteCategory(id);
+      if (error) { showToast('Erro ao excluir categoria.', true); refresh(); return; }
+      showToast('Categoria excluída.');
+      refresh();
+    }
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = idInput.value;
+    const name = nameInput.value.trim();
+    if (!name) return;
+
+    const saveBtn = document.getElementById('save-btn');
+    saveBtn.classList.add('is-loading');
+    saveBtn.disabled = true;
+
+    const { error } = id
+      ? await updateCategory(id, name)
+      : await createCategory(photographerId, name);
+
+    saveBtn.classList.remove('is-loading');
+    saveBtn.disabled = false;
+
+    if (error) { showToast('Erro ao salvar categoria.', true); return; }
+
+    showToast('Categoria salva.');
+    closeModal();
+    refresh();
+  });
+
+  function escapeAttr(str) {
+    return String(str).replace(/"/g, '&quot;');
+  }
+
+  refresh();
+</script>
+
+</body>
+</html>

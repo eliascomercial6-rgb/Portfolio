@@ -1,0 +1,724 @@
+/* public.css
+   Tokens do site público. Antes esta era a "sala de exposição clara"
+   em oposição ao admin "sala escura" — agora as duas compartilham o
+   mesmo DNA: preto profundo, amarelo premium como único acento,
+   cantos suaves, vidro discreto. O site público é a versão
+   cinematográfica dessa identidade: tela cheia, hero centralizado,
+   fotografia como protagonista absoluta. A tira estilo EXIF em
+   monospace (legenda do lightbox) é a assinatura compartilhada com
+   o painel.
+
+   Tipografia (refinada): Newsreader no lugar de Fraunces para títulos
+   — mesmo papel editorial, traço mais leve. IBM Plex Mono substitui
+   JetBrains Mono e fica reservado à tira EXIF do lightbox (a
+   assinatura visual do produto); eyebrows, nav e abas passam a usar
+   Inter com tracking — tira o ar "técnico" que a fonte mono espalhada
+   por toda a UI estava gerando.
+
+   Cor dinâmica: --pub-accent* pode ser sobrescrita em runtime (ver
+   index.html/applyBrandColor) a partir da cor configurada em
+   Configurações. Todo botão, hover, link ativo, aba e detalhe de
+   destaque no site público usa essas variáveis — nunca uma cor fixa
+   — para que a alteração tenha efeito real em toda a página.
+*/
+
+:root {
+  --pub-bg:            #0A0A0A;
+  --pub-bg-elevated:   #121212;
+  --pub-surface:       #1B1B1B;
+  --pub-surface-hi:    #2A2A2A;
+  --pub-ink:           #FFFFFF;
+  --pub-ink-dim:       #D6D6D6;
+  --pub-ink-faint:     #9E9E9E;
+  --pub-border:        rgba(255,255,255,0.08);
+  --pub-border-strong: rgba(255,255,255,0.14);
+
+  --pub-accent:        #FFD54A;
+  --pub-accent-hover:  #FFC107;
+  --pub-accent-light:  #FFE082;
+  --pub-accent-ink:    #17140f;
+  --pub-danger:        #E2574C;
+
+  --pub-font-display: 'Newsreader', Georgia, serif;
+  --pub-font-body:    'Inter', system-ui, sans-serif;
+  --pub-font-mono:    'IBM Plex Mono', ui-monospace, monospace;
+
+  --pub-radius-sm: 10px;
+  --pub-radius:    16px;
+  --pub-radius-lg: 24px;
+
+  --pub-glass-bg:     rgba(18,18,18,0.62);
+  --pub-glass-blur:   blur(16px);
+  --pub-glass-border: rgba(255,255,255,0.08);
+}
+
+/* Rótulo pequeno em versal — substitui o uso indiscriminado de mono */
+.pub-eyebrow {
+  font-family: var(--pub-font-body);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* ---------- Galeria ---------- */
+
+.gallery-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 32px;
+}
+
+.gallery-tab {
+  font-family: var(--pub-font-body);
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 9px 18px;
+  background: none;
+  border: 1px solid var(--pub-border-strong);
+  border-radius: var(--pub-radius-sm);
+  color: var(--pub-ink-dim);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.gallery-tab:hover { border-color: var(--pub-ink-faint); }
+.gallery-tab:active { transform: scale(0.97); }
+
+.gallery-tab.is-active {
+  color: var(--pub-accent-ink);
+  background: var(--pub-accent);
+  border-color: var(--pub-accent);
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.gallery-item {
+  padding: 0;
+  border: none;
+  background: var(--pub-surface);
+  cursor: pointer;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: var(--pub-radius);
+  position: relative;
+}
+
+.gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gallery-item::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 60%, rgba(0,0,0,0.35) 100%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.gallery-item:hover img { transform: scale(1.05); }
+.gallery-item:hover::after { opacity: 1; }
+
+.gallery-item:focus-visible {
+  outline: 2px solid var(--pub-accent);
+  outline-offset: -2px;
+}
+
+.gallery-empty {
+  font-family: var(--pub-font-body);
+  color: var(--pub-ink-faint);
+  padding: 60px 0;
+  text-align: center;
+}
+
+/* ---------- Lightbox ---------- */
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(5,4,3,0.97);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+}
+
+.lightbox[hidden] { display: none; }
+
+.lightbox__image {
+  max-width: min(1100px, 90vw);
+  max-height: 78vh;
+  object-fit: contain;
+  border-radius: var(--pub-radius-sm);
+}
+
+.lightbox__close,
+.lightbox__prev,
+.lightbox__next {
+  position: absolute;
+  background: rgba(255,255,255,0.06);
+  border: none;
+  border-radius: 999px;
+  color: var(--pub-ink);
+  font-size: 24px;
+  cursor: pointer;
+  padding: 12px 16px;
+  line-height: 1;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.lightbox__close:hover,
+.lightbox__prev:hover,
+.lightbox__next:hover { background: rgba(255,255,255,0.14); }
+.lightbox__close:active,
+.lightbox__prev:active,
+.lightbox__next:active { transform: scale(0.94); }
+
+.lightbox__close { top: 20px; right: 20px; }
+.lightbox__prev { left: 20px; top: 50%; transform: translateY(-50%); }
+.lightbox__next { right: 20px; top: 50%; transform: translateY(-50%); }
+
+.lightbox__close:focus-visible,
+.lightbox__prev:focus-visible,
+.lightbox__next:focus-visible {
+  outline: 2px solid var(--pub-accent);
+}
+
+/* Tira estilo EXIF — assinatura visual compartilhada com o admin.
+   Único lugar do site público onde a fonte mono aparece de propósito. */
+.lightbox__caption {
+  margin-top: 20px;
+  display: flex;
+  gap: 24px;
+  font-family: var(--pub-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--pub-ink-faint);
+}
+
+/* ---------- Base da página pública ---------- */
+
+.pub-body {
+  margin: 0;
+  background: var(--pub-bg);
+  color: var(--pub-ink);
+  font-family: var(--pub-font-body);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pub-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+/* ---------- Header ---------- */
+
+.pub-header {
+  position: sticky;
+  top: 0;
+  background: var(--pub-glass-bg);
+  backdrop-filter: var(--pub-glass-blur);
+  -webkit-backdrop-filter: var(--pub-glass-blur);
+  border-bottom: 1px solid var(--pub-glass-border);
+  z-index: 10;
+}
+
+.pub-header__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 32px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.pub-header__name {
+  font-family: var(--pub-font-display);
+  font-weight: 500;
+  font-size: 19px;
+  color: var(--pub-ink);
+  text-decoration: none;
+  letter-spacing: 0.01em;
+}
+
+.pub-header__brand { display: inline-flex; align-items: center; text-decoration: none; }
+
+.pub-header__logo {
+  max-height: 34px;
+  max-width: 160px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.pub-header__nav {
+  display: flex;
+  gap: 30px;
+}
+
+.pub-header__nav a {
+  font-family: var(--pub-font-body);
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pub-ink-dim);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.pub-header__nav a:hover { color: var(--pub-accent); }
+
+/* ---------- Hero ---------- */
+
+.hero {
+  position: relative;
+  min-height: 92vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-size: cover;
+  background-position: center;
+  background-color: var(--pub-bg);
+  overflow: hidden;
+}
+
+.hero::before {
+  /* imagem levemente ampliada em repouso, dá uma sutil sensação de
+     profundidade/parallax quando a página carrega */
+  content: '';
+  position: absolute;
+  inset: -2%;
+  background: inherit;
+  background-size: cover;
+  background-position: center;
+  filter: blur(0px);
+  transform: scale(1.06);
+}
+
+.hero > * { position: relative; }
+
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(10,10,10,0.35) 0%, rgba(10,10,10,0.55) 55%, rgba(10,10,10,0.88) 100%),
+    radial-gradient(ellipse 60% 50% at 50% 40%, rgba(10,10,10,0) 0%, rgba(10,10,10,0.4) 100%);
+}
+
+.hero--placeholder {
+  background:
+    radial-gradient(ellipse 65% 55% at 50% 30%, rgba(255,213,74,0.10) 0%, transparent 65%),
+    linear-gradient(160deg, #141414 0%, #0A0A0A 60%);
+}
+
+.hero--placeholder::before { content: none; }
+
+.hero__content {
+  position: relative;
+  z-index: 1;
+  padding: 0 32px;
+  max-width: 780px;
+  margin: 0 auto;
+  width: 100%;
+  color: #F6F3EC;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero__content { animation: hero-rise 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
+}
+
+@keyframes hero-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.hero__eyebrow {
+  font-family: var(--pub-font-body);
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--pub-accent);
+  margin: 0 0 18px;
+}
+
+.hero__title {
+  font-family: var(--pub-font-display);
+  font-size: clamp(42px, 7vw, 80px);
+  font-weight: 500;
+  font-style: italic;
+  line-height: 1.06;
+  margin: 0 0 20px;
+  max-width: 720px;
+  letter-spacing: -0.01em;
+}
+
+.hero__slogan {
+  font-family: var(--pub-font-body);
+  font-size: 17px;
+  font-weight: 400;
+  color: #D9D3C6;
+  margin: 0 0 34px;
+  max-width: 480px;
+  line-height: 1.6;
+}
+
+.hero__actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+
+.hero__scroll {
+  position: absolute;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: #F6F3EC;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  text-decoration: none;
+  z-index: 1;
+  animation: hero-bob 2.4s ease-in-out infinite;
+  transition: background 0.15s ease;
+}
+
+.hero__scroll:hover { background: rgba(255,255,255,0.14); }
+
+@keyframes hero-bob {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50%      { transform: translateX(-50%) translateY(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero__scroll { animation: none; }
+}
+
+.pub-btn {
+  font-family: var(--pub-font-body);
+  font-weight: 600;
+  font-size: 14px;
+  padding: 14px 26px;
+  border-radius: var(--pub-radius-sm);
+  text-decoration: none;
+  display: inline-block;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.pub-btn:active { transform: scale(0.98); }
+
+.pub-btn-primary { background: var(--pub-accent); color: var(--pub-accent-ink); }
+.pub-btn-primary:hover { background: var(--pub-accent-hover); box-shadow: 0 6px 20px rgba(255,213,74,0.18); }
+
+.pub-btn-outline { border-color: rgba(246,243,236,0.35); color: #F6F3EC; background: rgba(255,255,255,0.04); backdrop-filter: blur(8px); }
+.pub-btn-outline:hover { border-color: #F6F3EC; }
+
+/* ---------- Seções gerais ---------- */
+
+.pub-section { padding: 104px 0; }
+.pub-section--alt { background: var(--pub-bg-elevated); }
+
+.pub-section__eyebrow {
+  font-family: var(--pub-font-body);
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--pub-accent);
+  margin: 0 0 12px;
+}
+
+.pub-section__title {
+  font-family: var(--pub-font-display);
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0 0 36px;
+}
+
+/* ---------- Sobre ---------- */
+
+/* Texto à esquerda, retrato quadrado à direita — a foto do fotógrafo
+   fecha a seção como uma "assinatura" visual, sem competir com o
+   título. O selo de anos de experiência flutua sobre o canto do
+   retrato, com o mesmo tratamento de destaque (amarelo sólido) usado
+   nos CTAs do site — vira o único elemento não-neutro da seção. */
+.about-grid {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 64px;
+  align-items: center;
+}
+
+.about-grid__body { max-width: 560px; }
+.about-grid__body .pub-section__eyebrow,
+.about-grid__body .pub-section__title { margin: 0 0 16px; }
+.about-grid__body .pub-section__title { margin-bottom: 20px; }
+
+.about-grid__bio {
+  font-size: 16.5px;
+  line-height: 1.75;
+  color: var(--pub-ink-dim);
+  margin: 0;
+}
+
+.about-grid__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.about-grid__meta-item {
+  font-family: var(--pub-font-body);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--pub-ink-dim);
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--pub-border-strong);
+  background: rgba(255,255,255,0.02);
+}
+
+.about-grid__media {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.about-grid__frame {
+  position: relative;
+  width: 100%;
+  max-width: 300px;
+}
+
+.about-grid__avatar {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--pub-radius-lg);
+  border: 1px solid var(--pub-border);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.4);
+}
+
+/* Selo de experiência — flutua sobre o canto inferior esquerdo do
+   retrato. Único bloco sólido em --pub-accent fora dos botões, então
+   funciona como ponto focal em vez de mais um item de lista. */
+.about-grid__badge {
+  position: absolute;
+  left: -24px;
+  bottom: -24px;
+  display: flex;
+  flex-direction: column;
+  min-width: 104px;
+  background: var(--pub-accent);
+  color: var(--pub-accent-ink);
+  border-radius: var(--pub-radius);
+  padding: 16px 20px;
+  box-shadow: 0 14px 30px rgba(0,0,0,0.35);
+}
+
+.about-grid__badge-num {
+  font-family: var(--pub-font-display);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.about-grid__badge-label {
+  font-family: var(--pub-font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.35;
+  margin-top: 6px;
+}
+
+@media (max-width: 720px) {
+  .about-grid { grid-template-columns: 1fr; gap: 40px; text-align: center; }
+  .about-grid__meta { justify-content: center; }
+  .about-grid__body { max-width: none; order: 2; }
+  .about-grid__media { justify-content: center; order: 1; }
+  .about-grid__frame { max-width: 220px; }
+  .about-grid__badge { left: auto; right: -16px; bottom: -16px; }
+}
+
+/* ---------- Contato ---------- */
+
+.contact-panel {
+  border: 1px solid var(--pub-border);
+  background: var(--pub-bg-elevated);
+  border-radius: var(--pub-radius-lg);
+  padding: 48px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.contact-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 48px;
+}
+
+.contact-form__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.contact-form .field { margin-bottom: 16px; }
+
+.contact-form label {
+  display: block;
+  font-size: 12px;
+  color: var(--pub-ink-faint);
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+
+.contact-form input,
+.contact-form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--pub-surface);
+  border: 1px solid var(--pub-border);
+  border-radius: var(--pub-radius-sm);
+  font-family: var(--pub-font-body);
+  font-size: 14px;
+  color: var(--pub-ink);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.contact-form input:focus,
+.contact-form textarea:focus {
+  border-color: var(--pub-accent);
+  box-shadow: 0 0 0 3px rgba(255,213,74,0.14);
+}
+
+/* Autofill do navegador (ex: campo de e-mail) — evita o fundo branco
+   padrão do Chrome, mantendo a superfície escura consistente. */
+.contact-form input:-webkit-autofill,
+.contact-form input:-webkit-autofill:hover,
+.contact-form input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--pub-ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--pub-surface) inset;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+.contact-form textarea { min-height: 120px; resize: vertical; }
+
+.contact-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  padding-left: 8px;
+  border-left: 1px solid var(--pub-border);
+}
+
+.contact-side__label {
+  font-family: var(--pub-font-body);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pub-ink-faint);
+  margin: 0 0 14px 16px;
+}
+
+.contact-side__link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  color: var(--pub-ink);
+  text-decoration: none;
+  font-size: 14.5px;
+  font-weight: 500;
+  border-radius: var(--pub-radius-sm);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.contact-side__link svg { color: var(--pub-ink-faint); transition: transform 0.15s ease, color 0.15s ease; }
+
+.contact-side__link:hover { background: rgba(255,255,255,0.04); color: var(--pub-accent); }
+.contact-side__link:hover svg { transform: translate(2px, -2px); color: var(--pub-accent); }
+
+.contact-side__empty { color: var(--pub-ink-faint); font-size: 13.5px; padding: 0 16px; }
+
+.contact-form__status { font-size: 13px; margin-top: 10px; min-height: 18px; }
+.contact-form__status.is-error { color: var(--pub-danger); }
+.contact-form__status.is-success { color: var(--pub-accent); }
+
+@media (max-width: 720px) {
+  .contact-panel { padding: 28px 20px; }
+  .contact-grid { grid-template-columns: 1fr; gap: 32px; }
+  .contact-form__row { grid-template-columns: 1fr; gap: 0; }
+  .contact-side { border-left: none; border-top: 1px solid var(--pub-border); padding-left: 0; padding-top: 20px; }
+  .contact-side__label { margin-left: 0; }
+}
+
+/* ---------- Footer ---------- */
+
+.pub-footer {
+  border-top: 1px solid var(--pub-border);
+  padding: 30px 0;
+  font-family: var(--pub-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--pub-ink-faint);
+  text-align: center;
+}
+
+/* ---------- Estado vazio (slug não encontrado) ---------- */
+
+.pub-notfound {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px;
+  background: var(--pub-bg);
+  color: var(--pub-ink);
+}
+
+.pub-notfound__title {
+  font-family: var(--pub-font-display);
+  font-weight: 500;
+  font-size: 28px;
+  margin: 0 0 8px;
+}

@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fotos — Painel do Fotógrafo</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+
+<div class="admin-shell">
+  <aside class="sidebar" id="admin-sidebar"></aside>
+
+  <main class="content">
+    <p class="content__eyebrow">Acervo</p>
+    <h1 class="content__title">Fotos</h1>
+
+    <div class="toolbar">
+      <div>
+        <button class="btn btn-ghost btn-small" id="tab-active" type="button">Ativas</button>
+        <button class="btn btn-ghost btn-small" id="tab-trash" type="button">Lixeira</button>
+        <button class="btn btn-ghost btn-small" id="select-all-btn" type="button">Selecionar tudo</button>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <select id="upload-category" class="select-refined">
+          <option value="">Sem categoria</option>
+        </select>
+        <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" multiple hidden>
+        <button class="btn btn-primary" id="upload-btn" type="button">Enviar fotos</button>
+      </div>
+    </div>
+    <p class="field-hint" id="upload-progress" style="margin-bottom:12px;"></p>
+
+    <div class="bulk-bar" id="bulk-bar" hidden>
+      <span id="bulk-count">0 selecionadas</span>
+      <div class="bulk-bar__actions" id="bulk-actions"></div>
+    </div>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th></th>
+          <th>Título</th>
+          <th>Categoria</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="photos-body">
+        <tr><td colspan="5" class="data-table__empty">Carregando...</td></tr>
+      </tbody>
+    </table>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="modal-backdrop" hidden>
+  <div class="modal">
+    <h2 class="modal__title">Editar foto</h2>
+    <form id="photo-form">
+      <input type="hidden" id="photo-id">
+      <div class="field">
+        <label for="photo-title">Título</label>
+        <input type="text" id="photo-title">
+      </div>
+      <div class="field">
+        <label for="photo-description">Descrição</label>
+        <textarea id="photo-description"></textarea>
+      </div>
+      <div class="field">
+        <label for="photo-category">Categoria</label>
+        <select id="photo-category"><option value="">Sem categoria</option></select>
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="photo-published" style="width:auto;"> Publicada no site</label>
+      </div>
+      <div class="modal__actions">
+        <button type="button" class="btn btn-ghost" id="cancel-btn">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script type="module">
+  import { initAdminShell, showToast, confirmDialog } from '/js/admin-nav.js';
+  import { listCategories } from '/js/categories.js';
+  import { listActive, listTrash, updateMeta, moveToTrash, restore, hardDelete, sumStorageBytes } from '/js/photos.js';
+  import { uploadMultiple } from '/js/upload.js';
+
+  const STORAGE_LIMIT_GB = 1; // mesmo limite do Dashboard
+
+  const session = await initAdminShell('fotos');
+  if (!session) throw new Error('redirecionando para login');
+  const photographerId = session.user.id;
+
+  let currentTab = 'active';
+  let categoryOptions = [];
+  let currentData = [];
+  const selectedIds = new Set();
+
+  const tbody = document.getElementById('photos-body');
+  const backdrop = document.getElementById('modal-backdrop');
+  const form = document.getElementById('photo-form');
+  const categorySelect = document.getElementById('photo-category');
+  const bulkBar = document.getElementById('bulk-bar');
+  const bulkCount = document.getElementById('bulk-count');
+
+  const { data: cats } = await listCategories(photographerId);
+  categoryOptions = cats || [];
+  const categoryOptionsHtml = '<option value="">Sem categoria</option>' +
+    categoryOptions.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  categorySelect.innerHTML = categoryOptionsHtml;
+  document.getElementById('upload-category').innerHTML = categoryOptionsHtml;
+
+  const selectAllBtn = document.getElementById('select-all-btn');
+  const bulkActions = document.getElementById('bulk-actions');
+
+  function updateSelectAllLabel() {
+    const allSelected = currentData.length > 0 && selectedIds.size === currentData.length;
+    selectAllBtn.textContent = allSelected ? 'Desmarcar tudo' : 'Selecionar tudo';
+  }
+
+  function updateBulkBar() {
+    const count = selectedIds.size;
+    bulkBar.hidden = count === 0;
+    bulkCount.textContent = count === 1 ? '1 selecionada' : `${count} selecionadas`;
+    updateSelectAllLabel();
+
+    // As ações do lote dependem da aba: na Lixeira não faz sentido
+    // "mover para a lixeira" de novo — as opções passam a ser
+    // restaurar ou excluir definitivamente.
+    bulkActions.innerHTML = currentTab === 'active'
+      ? `
+        <button class="btn btn-ghost btn-small" id="bulk-clear" type="button">Cancelar</button>
+        <button class="btn btn-danger btn-small" id="bulk-trash" type="button">Mover para lixeira</button>
+      `
+      : `
+        <button class="btn btn-ghost btn-small" id="bulk-clear" type="button">Cancelar</button>
+        <button class="btn btn-ghost btn-small" id="bulk-restore" type="button">Restaurar</button>
+        <button class="btn btn-danger btn-small" id="bulk-delete-forever" type="button">Excluir definitivamente</button>
+      `;
+  }
+
+  function clearSelection() {
+    selectedIds.clear();
+    tbody.querySelectorAll('.photo-select.is-selected').forEach(el => el.classList.remove('is-selected'));
+    updateBulkBar();
+  }
+
+  selectAllBtn.addEventListener('click', () => {
+    const allSelected = currentData.length > 0 && selectedIds.size === currentData.length;
+    if (allSelected) {
+      clearSelection();
+    } else {
+      selectedIds.clear();
+      currentData.forEach(p => selectedIds.add(p.id));
+      tbody.querySelectorAll('.photo-select').forEach(el => el.classList.add('is-selected'));
+      updateBulkBar();
+    }
+  });
+
+  // Delegação de clique para as ações do lote (o conteúdo é recriado
+  // dinamicamente conforme a aba, por isso o listener fica no
+  // container pai em vez de nos botões individuais).
+  bulkActions.addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const count = selectedIds.size;
+    if (!count) return;
+
+    if (btn.id === 'bulk-clear') { clearSelection(); return; }
+
+    if (btn.id === 'bulk-trash') {
+      const ok = await confirmDialog(
+        `Mover ${count === 1 ? 'a foto selecionada' : `as ${count} fotos selecionadas`} para a lixeira?`,
+        { title: 'Mover para a lixeira', confirmLabel: 'Mover para a lixeira' }
+      );
+      if (!ok) return;
+      btn.classList.add('is-loading');
+      btn.disabled = true;
+      for (const id of selectedIds) await moveToTrash(id);
+      showToast(`${count === 1 ? '1 foto movida' : `${count} fotos movidas`} para a lixeira.`);
+      refresh();
+    }
+
+    if (btn.id === 'bulk-restore') {
+      btn.classList.add('is-loading');
+      btn.disabled = true;
+      for (const id of selectedIds) await restore(id);
+      showToast(`${count === 1 ? '1 foto restaurada' : `${count} fotos restauradas`}.`);
+      refresh();
+    }
+
+    if (btn.id === 'bulk-delete-forever') {
+      const ok = await confirmDialog(
+        `Excluir definitivamente ${count === 1 ? 'a foto selecionada' : `as ${count} fotos selecionadas`}? Esta ação não pode ser desfeita.`,
+        { title: 'Excluir definitivamente', confirmLabel: 'Excluir para sempre' }
+      );
+      if (!ok) return;
+      btn.classList.add('is-loading');
+      btn.disabled = true;
+      const photosToDelete = currentData.filter(p => selectedIds.has(p.id));
+      for (const photo of photosToDelete) await hardDelete(photo);
+      showToast(`${count === 1 ? '1 foto excluída' : `${count} fotos excluídas`} permanentemente.`);
+      refresh();
+    }
+  });
+
+  async function refresh() {
+    tbody.innerHTML = '<tr><td colspan="5" class="data-table__empty">Carregando...</td></tr>';
+    selectedIds.clear();
+    updateBulkBar();
+
+    const { data, error } = currentTab === 'active'
+      ? await listActive(photographerId)
+      : await listTrash(photographerId);
+
+    if (error) { showToast('Erro ao carregar fotos.', true); return; }
+    currentData = data || [];
+
+    if (!currentData.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="data-table__empty">
+        ${currentTab === 'active' ? 'Nenhuma foto enviada ainda.' : 'Lixeira vazia.'}
+      </td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = currentData.map(photo => `
+      <tr data-id="${photo.id}">
+        <td>
+          <button class="photo-select" data-select-id="${photo.id}" type="button" aria-label="Selecionar foto">
+            <img class="data-table__thumb" src="${photo.thumbnail_url}" alt="${photo.title || ''}">
+            <span class="photo-select__check">✓</span>
+          </button>
+        </td>
+        <td>${photo.title || '(sem título)'}</td>
+        <td>${photo.categories?.name || '—'}</td>
+        <td>${currentTab === 'active' ? (photo.is_published ? 'Publicada' : 'Rascunho') : 'Na lixeira'}</td>
+        <td>
+          ${currentTab === 'active' ? `
+            <button class="btn btn-ghost btn-small" data-action="edit">Editar</button>
+            <button class="btn btn-danger btn-small" data-action="trash">Excluir</button>
+          ` : `
+            <button class="btn btn-ghost btn-small" data-action="restore">Restaurar</button>
+            <button class="btn btn-danger btn-small" data-action="delete-forever">Excluir definitivamente</button>
+          `}
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('tab-active').addEventListener('click', () => { currentTab = 'active'; refresh(); });
+  document.getElementById('tab-trash').addEventListener('click', () => { currentTab = 'trash'; refresh(); });
+
+  const fileInput = document.getElementById('file-input');
+  const uploadBtn = document.getElementById('upload-btn');
+  const uploadCategory = document.getElementById('upload-category');
+  const progressEl = document.getElementById('upload-progress');
+
+  uploadBtn.addEventListener('click', () => fileInput.click());
+
+  fileInput.addEventListener('change', async () => {
+    const files = Array.from(fileInput.files);
+    if (!files.length) return;
+
+    const { total: bytesUsed } = await sumStorageBytes(photographerId);
+    const limitBytes = STORAGE_LIMIT_GB * 1024 ** 3;
+    const incomingBytes = files.reduce((acc, f) => acc + f.size, 0);
+    if (bytesUsed + incomingBytes > limitBytes) {
+      const proceed = await confirmDialog(
+        `Este envio pode ultrapassar o limite de ${STORAGE_LIMIT_GB} GB de armazenamento. Deseja continuar mesmo assim?`,
+        { title: 'Limite de armazenamento', confirmLabel: 'Enviar mesmo assim' }
+      );
+      if (!proceed) { fileInput.value = ''; return; }
+    }
+
+    uploadBtn.disabled = true;
+    uploadBtn.classList.add('is-loading');
+    let done = 0;
+    let failed = 0;
+
+    await uploadMultiple({
+      files,
+      photographerId,
+      categoryId: uploadCategory.value,
+      onEach: (file, result) => {
+        done++;
+        if (result.error) failed++;
+        progressEl.textContent = `Enviando ${done} de ${files.length}...`;
+        if (result.error) showToast(`Falha em "${file.name}": ${result.error.message}`, true);
+      }
+    });
+
+    progressEl.textContent = '';
+    uploadBtn.disabled = false;
+    uploadBtn.classList.remove('is-loading');
+    fileInput.value = '';
+
+    const ok = files.length - failed;
+    if (ok > 0) showToast(`${ok} foto(s) enviada(s) com sucesso.`);
+    if (currentTab === 'active') refresh();
+  });
+
+  // Remove uma linha com fade suave antes de atualizar a lista.
+  async function fadeOutRow(id) {
+    const row = tbody.querySelector(`tr[data-id="${id}"]`);
+    if (row) {
+      row.classList.add('is-removing');
+      await new Promise(r => setTimeout(r, 180));
+    }
+  }
+
+  tbody.addEventListener('click', async (e) => {
+    const selectBtn = e.target.closest('.photo-select');
+    if (selectBtn) {
+      const id = selectBtn.dataset.selectId;
+      if (selectedIds.has(id)) { selectedIds.delete(id); selectBtn.classList.remove('is-selected'); }
+      else { selectedIds.add(id); selectBtn.classList.add('is-selected'); }
+      updateBulkBar();
+      return;
+    }
+
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const id = btn.closest('tr').dataset.id;
+
+    if (btn.dataset.action === 'edit') {
+      const photo = currentData.find(p => p.id === id);
+      if (!photo) return;
+      document.getElementById('photo-id').value = photo.id;
+      document.getElementById('photo-title').value = photo.title || '';
+      document.getElementById('photo-description').value = photo.description || '';
+      categorySelect.value = photo.category_id || '';
+      document.getElementById('photo-published').checked = photo.is_published;
+      backdrop.hidden = false;
+    }
+
+    if (btn.dataset.action === 'trash') {
+      const ok = await confirmDialog('Mover esta foto para a lixeira? Ela deixará de aparecer no site público.', {
+        title: 'Mover para a lixeira', confirmLabel: 'Mover para a lixeira'
+      });
+      if (!ok) return;
+      await fadeOutRow(id);
+      await moveToTrash(id);
+      showToast('Foto movida para a lixeira.');
+      refresh();
+    }
+
+    if (btn.dataset.action === 'restore') {
+      await fadeOutRow(id);
+      await restore(id);
+      showToast('Foto restaurada.');
+      refresh();
+    }
+
+    if (btn.dataset.action === 'delete-forever') {
+      const ok = await confirmDialog('Excluir esta foto definitivamente? Esta ação não pode ser desfeita.', {
+        title: 'Excluir definitivamente', confirmLabel: 'Excluir para sempre'
+      });
+      if (!ok) return;
+      const photo = currentData.find(p => p.id === id);
+      if (!photo) return;
+      await fadeOutRow(id);
+      const { error } = await hardDelete(photo);
+      if (error) { showToast('Erro ao excluir definitivamente.', true); refresh(); return; }
+      showToast('Foto excluída permanentemente.');
+      refresh();
+    }
+  });
+
+  document.getElementById('cancel-btn').addEventListener('click', () => { backdrop.hidden = true; form.reset(); });
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.hidden = true; });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('photo-id').value;
+    const saveBtn = form.querySelector('button[type="submit"]');
+    saveBtn.classList.add('is-loading');
+    saveBtn.disabled = true;
+
+    const { error } = await updateMeta(id, {
+      title: document.getElementById('photo-title').value.trim(),
+      description: document.getElementById('photo-description').value.trim(),
+      category_id: categorySelect.value || null,
+      is_published: document.getElementById('photo-published').checked
+    });
+
+    saveBtn.classList.remove('is-loading');
+    saveBtn.disabled = false;
+
+    if (error) { showToast('Erro ao salvar.', true); return; }
+    showToast('Foto atualizada.');
+    backdrop.hidden = true;
+    refresh();
+  });
+
+  refresh();
+</script>
+
+</body>
+</html>

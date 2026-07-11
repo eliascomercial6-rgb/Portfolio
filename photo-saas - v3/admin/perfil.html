@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Perfil — Painel do Fotógrafo</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+
+<div class="admin-shell">
+  <aside class="sidebar" id="admin-sidebar"></aside>
+
+  <main class="content">
+    <p class="content__eyebrow">Identidade</p>
+    <h1 class="content__title">Perfil</h1>
+
+    <form id="profile-form" style="max-width:520px;">
+      <div class="field">
+        <label for="slug">Endereço do site</label>
+        <input type="text" id="slug" disabled>
+        <p class="field-hint">O slug não pode ser alterado nesta fase.</p>
+      </div>
+      <div class="field">
+        <label for="name">Nome</label>
+        <input type="text" id="name" required>
+      </div>
+      <div class="field">
+        <label for="bio">História / biografia</label>
+        <textarea id="bio"></textarea>
+      </div>
+      <div class="field">
+        <label for="experience_years">Anos de experiência</label>
+        <input type="number" id="experience_years" min="0">
+      </div>
+      <div class="field">
+        <label for="specialties">Especialidades (separadas por vírgula)</label>
+        <input type="text" id="specialties" placeholder="Casamentos, Retratos, Eventos">
+      </div>
+      <div class="field">
+        <label for="equipment">Equipamentos (opcional)</label>
+        <textarea id="equipment"></textarea>
+      </div>
+
+      <p class="field-hint" style="margin-bottom:16px;">
+        Foto de perfil, logo e imagem de destaque serão adicionadas junto
+        com o sistema de upload, no próximo passo.
+      </p>
+
+      <button type="submit" class="btn btn-primary">Salvar alterações</button>
+    </form>
+  </main>
+</div>
+
+<script type="module">
+  import { initAdminShell, showToast } from '/js/admin-nav.js';
+  import { getProfile, updateProfile } from '/js/photographers.js';
+
+  const session = await initAdminShell('perfil');
+  if (!session) throw new Error('redirecionando para login');
+  const photographerId = session.user.id;
+
+  const { data: profile, error } = await getProfile(photographerId);
+  if (error) showToast('Erro ao carregar perfil.', true);
+
+  if (profile) {
+    document.getElementById('slug').value = profile.slug;
+    document.getElementById('name').value = profile.name || '';
+    document.getElementById('bio').value = profile.bio || '';
+    document.getElementById('experience_years').value = profile.experience_years ?? '';
+    document.getElementById('specialties').value = (profile.specialties || []).join(', ');
+    document.getElementById('equipment').value = profile.equipment || '';
+  }
+
+  document.getElementById('profile-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const specialties = document.getElementById('specialties').value
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    const { error } = await updateProfile(photographerId, {
+      name: document.getElementById('name').value.trim(),
+      bio: document.getElementById('bio').value.trim(),
+      experience_years: Number(document.getElementById('experience_years').value) || null,
+      specialties,
+      equipment: document.getElementById('equipment').value.trim()
+    });
+
+    if (error) { showToast('Erro ao salvar perfil.', true); return; }
+    showToast('Perfil atualizado.');
+  });
+</script>
+
+</body>
+</html>

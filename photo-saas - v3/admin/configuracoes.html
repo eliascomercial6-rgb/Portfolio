@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Configurações — Painel do Fotógrafo</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+
+<div class="admin-shell">
+  <aside class="sidebar" id="admin-sidebar"></aside>
+
+  <main class="content">
+    <p class="content__eyebrow">Site público</p>
+    <h1 class="content__title">Configurações</h1>
+
+    <form id="settings-form" style="max-width:520px;">
+      <div class="field">
+        <label for="slogan">Slogan</label>
+        <input type="text" id="slogan" placeholder="Ex: Fotografia que conta histórias">
+      </div>
+      <div class="field">
+        <label for="whatsapp_number">WhatsApp (com DDD e país)</label>
+        <input type="text" id="whatsapp_number" placeholder="5511999999999">
+      </div>
+      <div class="field">
+        <label for="instagram_handle">Instagram (usuário, sem @)</label>
+        <input type="text" id="instagram_handle" placeholder="seu.usuario">
+      </div>
+      <div class="field">
+        <label for="primary_color">Cor de destaque do site</label>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <input type="color" id="primary_color" style="width:52px; padding:4px; height:40px;">
+          <span class="field-hint" style="margin:0;">Usada nos botões, abas e detalhes do seu site público. Deixe no amarelo padrão se não quiser mexer.</span>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Salvar alterações</button>
+    </form>
+
+    <hr style="border:none; border-top:1px solid var(--color-border); margin:40px 0; max-width:520px;">
+
+    <p class="content__eyebrow">Imagens do site</p>
+    <h2 style="font-family:var(--font-display); font-weight:500; font-size:20px; margin:0 0 20px;">Logo e imagem de destaque</h2>
+
+    <div style="max-width:520px; display:flex; flex-direction:column; gap:28px;">
+
+      <div class="field">
+        <label>Logo</label>
+        <div class="asset-uploader">
+          <div class="asset-uploader__preview asset-uploader__preview--logo" id="logo-preview">
+            <span class="asset-uploader__placeholder" id="logo-placeholder">Sem logo</span>
+            <img id="logo-preview-img" alt="Logo atual" hidden>
+          </div>
+          <div class="asset-uploader__actions">
+            <button type="button" class="btn btn-ghost btn-small" id="logo-choose-btn">Escolher imagem</button>
+            <button type="button" class="btn btn-ghost btn-small" id="logo-remove-btn" hidden>Remover</button>
+            <input type="file" id="logo-input" accept="image/jpeg,image/png,image/webp" hidden>
+          </div>
+        </div>
+        <p class="field-hint">PNG com fundo transparente funciona melhor. JPG, PNG ou WEBP, até 10&nbsp;MB. Se não enviar, o nome do fotógrafo aparece no lugar.</p>
+      </div>
+
+      <div class="field">
+        <label>Imagem de destaque (hero)</label>
+        <div class="asset-uploader">
+          <div class="asset-uploader__preview asset-uploader__preview--hero" id="hero-preview">
+            <span class="asset-uploader__placeholder" id="hero-placeholder">Sem imagem de destaque</span>
+            <img id="hero-preview-img" alt="Imagem de destaque atual" hidden>
+          </div>
+          <div class="asset-uploader__actions">
+            <button type="button" class="btn btn-ghost btn-small" id="hero-choose-btn">Escolher imagem</button>
+            <button type="button" class="btn btn-ghost btn-small" id="hero-remove-btn" hidden>Remover</button>
+            <input type="file" id="hero-input" accept="image/jpeg,image/png,image/webp" hidden>
+          </div>
+        </div>
+        <p class="field-hint">Aparece no topo do site público, atrás do seu nome. Recomendado: imagem horizontal, JPG, PNG ou WEBP, até 10&nbsp;MB.</p>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script type="module">
+  import { initAdminShell, showToast, confirmDialog } from '/js/admin-nav.js';
+  import { getSettings, upsertSettings } from '/js/site-settings.js';
+  import { uploadSiteAsset, validateAssetFile } from '/js/site-assets.js';
+
+  const session = await initAdminShell('configuracoes');
+  if (!session) throw new Error('redirecionando para login');
+  const photographerId = session.user.id;
+
+  const { data: settings, error } = await getSettings(photographerId);
+  if (error) showToast('Erro ao carregar configurações.', true);
+
+  if (settings) {
+    document.getElementById('slogan').value = settings.slogan || '';
+    document.getElementById('whatsapp_number').value = settings.whatsapp_number || '';
+    document.getElementById('instagram_handle').value = settings.instagram_handle || '';
+    // Amarelo do tema é o padrão real do site — cai nele se o
+    // fotógrafo nunca tiver escolhido uma cor própria.
+    document.getElementById('primary_color').value = settings.primary_color || '#FFD54A';
+  }
+
+  document.getElementById('settings-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saveBtn = e.target.querySelector('button[type="submit"]');
+    saveBtn.classList.add('is-loading');
+    saveBtn.disabled = true;
+
+    const { error } = await upsertSettings(photographerId, {
+      slogan: document.getElementById('slogan').value.trim(),
+      whatsapp_number: document.getElementById('whatsapp_number').value.trim(),
+      instagram_handle: document.getElementById('instagram_handle').value.trim(),
+      primary_color: document.getElementById('primary_color').value
+    });
+
+    saveBtn.classList.remove('is-loading');
+    saveBtn.disabled = false;
+
+    if (error) { showToast('Erro ao salvar configurações.', true); return; }
+    showToast('Configurações atualizadas.');
+  });
+
+  // ---------- Logo e hero: upload imediato ao escolher arquivo ----------
+
+  setupAssetUploader({
+    type: 'logo',
+    initialUrl: settings?.logo_url || null,
+    settingsKey: 'logo_url'
+  });
+
+  setupAssetUploader({
+    type: 'hero',
+    initialUrl: settings?.hero_photo_url || null,
+    settingsKey: 'hero_photo_url'
+  });
+
+  function setupAssetUploader({ type, initialUrl, settingsKey }) {
+    const input = document.getElementById(`${type}-input`);
+    const chooseBtn = document.getElementById(`${type}-choose-btn`);
+    const removeBtn = document.getElementById(`${type}-remove-btn`);
+    const previewImg = document.getElementById(`${type}-preview-img`);
+    const placeholder = document.getElementById(`${type}-placeholder`);
+    const preview = document.getElementById(`${type}-preview`);
+
+    function render(url) {
+      if (url) {
+        previewImg.src = url;
+        previewImg.hidden = false;
+        placeholder.hidden = true;
+        removeBtn.hidden = false;
+      } else {
+        previewImg.hidden = true;
+        previewImg.src = '';
+        placeholder.hidden = false;
+        removeBtn.hidden = true;
+      }
+    }
+
+    render(initialUrl);
+
+    chooseBtn.addEventListener('click', () => input.click());
+
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+
+      const validationError = validateAssetFile(file);
+      if (validationError) { showToast(validationError, true); return; }
+
+      preview.classList.add('is-loading');
+      chooseBtn.disabled = true;
+
+      const { data: url, error: uploadError } = await uploadSiteAsset(photographerId, type, file);
+
+      if (uploadError) {
+        preview.classList.remove('is-loading');
+        chooseBtn.disabled = false;
+        showToast(uploadError.message || 'Erro ao enviar imagem.', true);
+        return;
+      }
+
+      const { error: saveError } = await upsertSettings(photographerId, { [settingsKey]: url });
+
+      preview.classList.remove('is-loading');
+      chooseBtn.disabled = false;
+
+      if (saveError) { showToast('Imagem enviada, mas houve erro ao salvar.', true); return; }
+
+      render(url);
+      showToast(type === 'logo' ? 'Logo atualizada.' : 'Imagem de destaque atualizada.');
+    });
+
+    removeBtn.addEventListener('click', async () => {
+      const ok = await confirmDialog(
+        `Remover ${type === 'logo' ? 'a logo' : 'a imagem de destaque'}? O site público volta a usar o padrão.`,
+        { title: 'Remover imagem', confirmLabel: 'Remover' }
+      );
+      if (!ok) return;
+
+      removeBtn.disabled = true;
+      const { error } = await upsertSettings(photographerId, { [settingsKey]: null });
+      removeBtn.disabled = false;
+
+      if (error) { showToast('Erro ao remover imagem.', true); return; }
+      render(null);
+      showToast('Imagem removida.');
+    });
+  }
+</script>
+
+</body>
+</html>

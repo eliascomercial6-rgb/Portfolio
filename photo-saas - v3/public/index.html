@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title id="page-title">Portfólio</title>
+<meta name="description" id="page-description" content="Portfólio de fotografia.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/public.css">
+</head>
+<body class="pub-body">
+
+<div id="app"></div>
+
+<script type="module">
+  import {
+    getPhotographerBySlug,
+    getSiteSettings,
+    getPublishedCategories,
+    getPublishedPhotos,
+    submitContactMessage
+  } from '/js/public-data.js';
+  import { renderGallery, renderCategoryTabs } from '/js/gallery.js';
+
+  const app = document.getElementById('app');
+
+  // Slug vem do caminho da URL (/joao-silva), graças ao rewrite do
+  // Netlify (_redirects). Ex: "/joao-silva" -> slug = "joao-silva".
+  const slug = window.location.pathname.replace(/^\/|\/$/g, '');
+
+  if (!slug) {
+    renderNotFound('Nenhum fotógrafo especificado.');
+  } else {
+    const { data: photographer, error } = await getPhotographerBySlug(slug);
+    if (error || !photographer) {
+      renderNotFound('Não encontramos esse portfólio.');
+    } else {
+      const { data: settings } = await getSiteSettings(photographer.id);
+      await renderSite(photographer, settings || {});
+    }
+  }
+
+  function renderNotFound(message) {
+    app.innerHTML = `
+      <div class="pub-notfound">
+        <div>
+          <p class="hero__eyebrow" style="color:var(--pub-accent);">404</p>
+          <h1 class="pub-notfound__title">${message}</h1>
+        </div>
+      </div>
+    `;
+  }
+
+  async function renderSite(photographer, settings) {
+    document.getElementById('page-title').textContent =
+      settings.seo_title || `${photographer.name} — Fotografia`;
+    document.getElementById('page-description').content =
+      settings.seo_description || settings.slogan || `Portfólio de ${photographer.name}`;
+
+    const whatsappHref = settings.whatsapp_number
+      ? `https://wa.me/${settings.whatsapp_number}?text=${encodeURIComponent('Olá! Vi seu portfólio e gostaria de um orçamento.')}`
+      : null;
+    const instagramHref = settings.instagram_handle
+      ? `https://instagram.com/${settings.instagram_handle}`
+      : null;
+
+    app.innerHTML = `
+      <header class="pub-header">
+        <div class="pub-header__inner">
+          <a class="pub-header__name" href="#">${photographer.name}</a>
+          <nav class="pub-header__nav">
+            <a href="#portfolio">Portfólio</a>
+            <a href="#sobre">Sobre</a>
+            <a href="#contato">Contato</a>
+          </nav>
+        </div>
+      </header>
+
+      <section class="hero" style="${settings.hero_photo_url ? `background-image:url('${settings.hero_photo_url}')` : ''}">
+        <div class="hero__content">
+          <p class="hero__eyebrow">Fotografia</p>
+          <h1 class="hero__title">${photographer.name}</h1>
+          ${settings.slogan ? `<p class="hero__slogan">${settings.slogan}</p>` : ''}
+          <div class="hero__actions">
+            <a href="#portfolio" class="pub-btn pub-btn-primary">Ver Portfólio</a>
+            ${whatsappHref ? `<a href="${whatsappHref}" target="_blank" rel="noopener" class="pub-btn pub-btn-outline">Solicitar Orçamento</a>` : ''}
+          </div>
+        </div>
+      </section>
+
+      ${photographer.bio ? `
+      <section class="pub-section" id="sobre">
+        <div class="pub-container">
+          <div class="about-grid">
+            <div class="about-grid__body">
+              <p class="pub-section__eyebrow">Sobre</p>
+              <h2 class="pub-section__title">Quem faz suas fotos</h2>
+              <p class="about-grid__bio">${photographer.bio}</p>
+              ${photographer.specialties?.length ? `
+              <div class="about-grid__meta">
+                ${photographer.specialties.map(s => `<span class="about-grid__meta-item">${s}</span>`).join('')}
+              </div>` : ''}
+            </div>
+            <div class="about-grid__media">
+              <div class="about-grid__frame">
+                <img class="about-grid__avatar" src="${settings.avatar_url || placeholderAvatar()}" alt="${photographer.name}">
+                ${photographer.experience_years ? `
+                <div class="about-grid__badge">
+                  <span class="about-grid__badge-num">${photographer.experience_years}+</span>
+                  <span class="about-grid__badge-label">Anos de<br>experiência</span>
+                </div>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>` : ''}
+
+      <section class="pub-section pub-section--alt" id="portfolio">
+        <div class="pub-container">
+          <p class="pub-section__eyebrow">Trabalhos</p>
+          <h2 class="pub-section__title">Portfólio</h2>
+          <div class="gallery-tabs" id="category-tabs"></div>
+          <div class="gallery-grid" id="gallery-grid">
+            <p class="gallery-empty">Carregando...</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="pub-section" id="contato">
+        <div class="pub-container">
+          <p class="pub-section__eyebrow" style="text-align:center;">Contato</p>
+          <h2 class="pub-section__title" style="text-align:center;">Vamos conversar</h2>
+          <div class="contact-panel">
+            <div class="contact-grid">
+              <form class="contact-form" id="contact-form">
+                <div class="contact-form__row">
+                  <div class="field">
+                    <label for="c-name">Nome</label>
+                    <input type="text" id="c-name" required>
+                  </div>
+                  <div class="field">
+                    <label for="c-phone">Telefone</label>
+                    <input type="tel" id="c-phone">
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="c-email">E-mail</label>
+                  <input type="email" id="c-email">
+                </div>
+                <div class="field">
+                  <label for="c-message">Mensagem</label>
+                  <textarea id="c-message" required></textarea>
+                </div>
+                <button type="submit" class="pub-btn pub-btn-primary">Enviar mensagem</button>
+                <p class="contact-form__status" id="contact-status"></p>
+              </form>
+              <div class="contact-side">
+                <p class="contact-side__label">Outros canais</p>
+                ${whatsappHref ? `<a href="${whatsappHref}" target="_blank" rel="noopener" class="contact-side__link">
+                    <span>WhatsApp</span>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 11L11 3M11 3H4M11 3V10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </a>` : ''}
+                ${instagramHref ? `<a href="${instagramHref}" target="_blank" rel="noopener" class="contact-side__link">
+                    <span>Instagram</span>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 11L11 3M11 3H4M11 3V10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </a>` : ''}
+                ${!whatsappHref && !instagramHref ? `<p class="contact-side__empty">Em breve.</p>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="pub-footer">
+        © ${new Date().getFullYear()} ${photographer.name}
+      </footer>
+    `;
+
+    wireGallery(photographer.id);
+    wireContactForm(photographer.id);
+  }
+
+  async function wireGallery(photographerId) {
+    const tabsEl = document.getElementById('category-tabs');
+    const gridEl = document.getElementById('gallery-grid');
+
+    const { data: categories } = await getPublishedCategories(photographerId);
+
+    async function loadPhotos(categoryId) {
+      gridEl.innerHTML = '<p class="gallery-empty">Carregando...</p>';
+      const { data: photos, error } = await getPublishedPhotos(photographerId, categoryId);
+      if (error) { gridEl.innerHTML = '<p class="gallery-empty">Não foi possível carregar as fotos.</p>'; return; }
+      renderGallery(gridEl, photos || []);
+    }
+
+    if (categories && categories.length) {
+      renderCategoryTabs(tabsEl, categories, (categoryId) => loadPhotos(categoryId));
+    }
+
+    loadPhotos(null);
+  }
+
+  function wireContactForm(photographerId) {
+    const form = document.getElementById('contact-form');
+    const status = document.getElementById('contact-status');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = form.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      status.textContent = '';
+
+      const { error } = await submitContactMessage({
+        photographerId,
+        name: document.getElementById('c-name').value.trim(),
+        phone: document.getElementById('c-phone').value.trim(),
+        email: document.getElementById('c-email').value.trim(),
+        message: document.getElementById('c-message').value.trim()
+      });
+
+      submitBtn.disabled = false;
+
+      if (error) {
+        status.style.color = '#b3402f';
+        status.textContent = 'Não foi possível enviar. Tente novamente.';
+        return;
+      }
+
+      status.style.color = 'var(--pub-accent)';
+      status.textContent = 'Mensagem enviada! Retornaremos em breve.';
+      form.reset();
+    });
+  }
+
+  function placeholderAvatar() {
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#e6e1d8"/></svg>`
+    );
+  }
+</script>
+
+</body>
+</html>
